@@ -54,6 +54,8 @@ legend { font-size: 13px; color: #66ff66; padding: 0 6px;}
 textarea { width: 100%; background: #000; color: #33cc33; border: 1px solid #1f7a1f; padding: 8px; font-size: 15px; font-family: inherit; resize: vertical; outline: none; caret-color: #66ff66;}
 textarea:focus { border-color: #33cc33;}
 .btn { background: #000; color: #33cc33; border: 1px solid #33cc33; padding: 5px 24px; font-size: 14px; cursor: pointer; font-family: inherit;}
+.likebtn { background: #000; color: #33cc33; border: 1px solid #2aa52a; padding: 2px 12px; font-size: 12px; cursor: pointer; font-family: inherit;}
+.likebtn:active { background: #0d2b0d;}
 .btn:hover { background: #33cc33; color: #000;}
 .btn.primary { color: #66ff66; font-weight: bold;}
 .btn.primary:hover { color: #000;}
@@ -334,13 +336,14 @@ document.getElementById("newPostBar").style.display = "none";
 dv.innerHTML = '<div class="note">' + esc(T().loadErr) + '</div><div style="text-align:center"><button class="btn" onclick="openPost(' + id + ')">' + esc(T().retry) + '</button></div>';
 }
 }
-function floorBlock(identKey, uname, text, time, floorNo, isOp) {
+function floorBlock(identKey, uname, text, time, floorNo, isOp, likeCount, likeKind, likeId) {
 var ident = idByKey(identKey);
 return '<div class="floorblk"><div class="head">' + avaHtml(ident) +
 ' <span class="idlabel">ID:</span> <span class="uname">' + esc(uname) + '</span>' +
 ' <span class="idname">(' + ident.name[S.lang] + (isOp? ' / ' + T().op: '') + ')</span>' +
 '<span class="fmeta">#' + floorNo + T().floor + ' ' + time + '</span></div>' +
-'<hr class="rule-d"><div class="txt">' + esc(text) + '</div><hr class="rule-d"></div>';
+'<hr class="rule-d"><div class="txt">' + esc(text) + '</div><hr class="rule-d">' +
+'<div style="text-align:right"><button class="likebtn" data-kind="' + likeKind + '" data-lid="' + likeId + '">' + T().likes + ': <span class="lcount">' + (likeCount || 0) + '</span></button></div></div>';
 }
 function renderDetail() {
 if (!curPost) return;
@@ -351,8 +354,8 @@ document.getElementById("newPostBar").style.display = "none";
 var p = curPost, cms = commentsOf(p);
 var opKey = opKeyOf(p);
 var opName = (p.op && p.op.uname) || (p.claims || {})[opKey] || "admin";
-var blocks = floorBlock(opKey, opName, p.body, fmtTime(p.created_at) || "12:00", 1, true);
-blocks += cms.map(function(cm, i) { return floorBlock(cm.ident, cm.uname, cm.text, fmtTime(cm.created_at), i + 2, false);}).join("");
+var blocks = floorBlock(opKey, opName, p.body, fmtTime(p.created_at) || "12:00", 1, true, p.likes || 0, "post", p.id);
+blocks += cms.map(function(cm, i) { return floorBlock(cm.ident, cm.uname, cm.text, fmtTime(cm.created_at), i + 2, false, cm.likes || 0, "comment", cm.id);}).join("");
 var mine = S.myClaims[p.id];
 var myidHtml = "";
 if (mine) {
@@ -371,6 +374,15 @@ blocks +
 '<textarea id="cbox" rows="3" placeholder="' + T().commentPh + '"></textarea>' +
 '<div style="text-align:right;margin-top:6px"><button class="btn primary" id="sendBtn">' + T().send + '</button></div></fieldset>';
 document.getElementById("sendBtn").addEventListener("click", onSend);
+dv.querySelectorAll(".likebtn").forEach(function(btn) {
+btn.addEventListener("click", async function() {
+var kind = btn.getAttribute("data-kind"), lid = btn.getAttribute("data-lid");
+try {
+await apiPost(kind === "post" ? "/api/posts/" + lid + "/like" : "/api/comments/" + lid + "/like", {});
+var sp = btn.querySelector(".lcount"); sp.textContent = (parseInt(sp.textContent || "0", 10) + 1);
+} catch (e) { alert(T().sendFail); }
+});
+});
 var delBtn = document.getElementById("delPostBtn");
 if (delBtn) delBtn.addEventListener("click", onDeletePost);
 var cboxEl = document.getElementById("cbox");
