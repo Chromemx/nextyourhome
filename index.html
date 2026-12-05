@@ -280,7 +280,7 @@ var c = {}; for (var k in (p.claims || {})) c[k] = p.claims[k];
 if (S.myClaims[p.id]) c[S.myClaims[p.id].ident] = S.myClaims[p.id].uname;
 return c;
 }
-function opKeyOf(p) { var ks = Object.keys(p.claims || {}); return ks.length ? ks[0] : "cheesecat"; }
+function opKeyOf(p) { if (p.op && p.op.ident) return p.op.ident; var ks = Object.keys(p.claims || {}); return ks.length ? ks[0] : "cheesecat"; }
 function fmtDT(d) {
 function p(n) { n = String(n); return n.length < 2 ? "0" + n : n; }
 var tm = p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
@@ -350,7 +350,7 @@ document.getElementById("backBtn").style.display = "inline-block";
 document.getElementById("newPostBar").style.display = "none";
 var p = curPost, cms = commentsOf(p);
 var opKey = opKeyOf(p);
-var opName = (p.claims || {})[opKey] || "admin";
+var opName = (p.op && p.op.uname) || (p.claims || {})[opKey] || "admin";
 var blocks = floorBlock(opKey, opName, p.body, fmtTime(p.created_at) || "12:00", 1, true);
 blocks += cms.map(function(cm, i) { return floorBlock(cm.ident, cm.uname, cm.text, fmtTime(cm.created_at), i + 2, false);}).join("");
 var mine = S.myClaims[p.id];
