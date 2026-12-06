@@ -84,6 +84,7 @@ textarea:focus { border-color: #33cc33;}
 .idcard.taken { opacity:.45; cursor: not-allowed;}
 .sheet input[type=text] { width: 100%; background: #000; color: #33cc33; border: 1px solid #1f7a1f; padding: 8px; font-size: 15px; font-family: inherit; outline: none; margin-bottom: 12px; caret-color: #66ff66;}
 .sheet input[type=text]:focus { border-color: #33cc33;}
+.sheet input::placeholder, .sheet textarea::placeholder { color: #256b25; opacity: 1; }
 .sheet.btns { display: flex; gap: 10px; justify-content: center;}
 .contbox { text-align: center; padding: 8px 0;}
 .contbox.nm { font-size: 16px; font-weight: bold; color: #7dff7d; margin-top: 6px;}
@@ -257,6 +258,12 @@ ko: { pick: "아바타 업로드 (선택)", clear: "지우기", crop: "아바타
 en: { pick: "Upload avatar (optional)", clear: "Clear", crop: "Crop avatar", hint: "Drag to position, use the slider to zoom" }
 };
 function avaT() { return AVA_T[S.lang] || AVA_T["zh-CN"]; }
+var EX_PREFIX = { "zh-CN": "例：", "zh-TW": "例：", ja: "例：", ko: "예: ", en: "e.g. " };
+function setExample(inputId, identKey) {
+var el = document.getElementById(inputId);
+el.value = "";
+el.placeholder = (EX_PREFIX[S.lang] || "例：") + idByKey(identKey).presetId;
+}
 
 /* ============ 帖子类型（发帖时选择，标题前显示【类型】） ============ */
 var TYPES = [
@@ -439,7 +446,7 @@ function floorBlock(identKey, uname, text, time, floorNo, isOp, likeCount, likeK
 var ident = idByKey(identKey);
 return '<div class="floorblk"><div class="head">' + avaHtml(ident, false, avatar || "") +
 ' <span class="idlabel">ID:</span> <span class="uname">' + esc(uname) + '</span>' +
-' <span class="idname">(' + ident.name[S.lang] + (isOp? ' / ' + T().op: '') + ')</span>' +
+' <span class="idname">' + (isOp ? '(' + T().op + ')' : '') + '</span>' +
 '<span class="fmeta">#' + floorNo + T().floor + ' ' + time + '</span></div>' +
 '<hr class="rule-d"><div class="txt">' + esc(text) + '</div><hr class="rule-d">' +
 '<div style="text-align:right"><button class="likebtn" data-kind="' + likeKind + '" data-lid="' + likeId + '">' + T().likes + ': <span class="lcount">' + (likeCount || 0) + '</span></button></div></div>';
@@ -538,13 +545,14 @@ function openPostForm() {
     el.addEventListener("click", function() {
       document.querySelectorAll("#postIdGrid .idcard").forEach(function(x){ x.classList.remove("sel"); });
       el.classList.add("sel"); postIdentSel = el.getAttribute("data-id");
-      document.getElementById("postUname").value = idByKey(postIdentSel).presetId;
+      setExample("postUname", postIdentSel);
       renderAvaPreview("postAvaPreview", postIdentSel, postAvatar);
     });
   });
   document.getElementById("postTitle").value = "";
   document.getElementById("postBody").value = "";
   document.getElementById("postUname").value = "";
+  document.getElementById("postUname").placeholder = T().namePh;
   document.getElementById("postMask").classList.add("open");
 }
 document.getElementById("newPostBtn").addEventListener("click", openPostForm);
@@ -552,7 +560,7 @@ document.getElementById("postCancel").addEventListener("click", function() { doc
 document.getElementById("postOk").addEventListener("click", async function() {
   var title = document.getElementById("postTitle").value.trim();
   var body = document.getElementById("postBody").value.trim();
-  var uname = document.getElementById("postUname").value.trim();
+  var uname = document.getElementById("postUname").value.trim() || (postIdentSel ? idByKey(postIdentSel).presetId : "");
   if (!title || !body || !postIdentSel || !uname) { alert(T().needName); return; }
   try {
     var res = await apiPost("/api/posts", { type: postTypeSel, title: title, body: body, ident: postIdentSel, uname: uname, token: DEVICE_TOKEN, avatar: postAvatar || "" });
@@ -576,19 +584,20 @@ return '<div class="idcard' + (taken? ' taken': '') + '" data-id="' + ident.id +
 '<div class="st">' + (taken ? T().takenBy + ': ' + esc(taken) : '') + '</div></div>';
 }).join("");
 document.getElementById("unameInput").value = "";
+document.getElementById("unameInput").placeholder = T().namePh;
 document.getElementById("idMask").classList.add("open");
 document.getElementById("idGrid").querySelectorAll(".idcard:not(.taken)").forEach(function(el) {
 el.addEventListener("click", function() {
 document.getElementById("idGrid").querySelectorAll(".idcard").forEach(function(x){ x.classList.remove("sel");});
 el.classList.add("sel"); pickSel = el.getAttribute("data-id");
-document.getElementById("unameInput").value = idByKey(pickSel).presetId;
+setExample("unameInput", pickSel);
 renderAvaPreview("pickAvaPreview", pickSel, pickAvatar);
 });
 });
 }
 document.getElementById("pickCancel").addEventListener("click", function() { document.getElementById("idMask").classList.remove("open");});
 document.getElementById("pickOk").addEventListener("click", function() {
-var uname = document.getElementById("unameInput").value.trim();
+var uname = document.getElementById("unameInput").value.trim() || (pickSel ? idByKey(pickSel).presetId : "");
 if (!pickSel || !uname) { alert(T().needName); return; }
 S.myClaims[curPost.id] = { ident: pickSel, uname: uname, avatar: pickAvatar || "" };
 save();
