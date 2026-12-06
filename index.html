@@ -36,6 +36,11 @@ body { font-family: "Courier New", "MS Gothic", "ＭＳ ゴシック", monospace
 /* 头像方框 */
 .ava { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 2px solid #33cc33; font-size: 17px; font-weight: bold; vertical-align: middle; background: #001500;}
 .ava.sm { width: 22px; height: 22px; font-size: 12px; border-width: 1px;}
+.ava { overflow: hidden; }
+.ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avarow { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; min-height: 34px; }
+.smbtn { background: #000; color: #33cc33; border: 1px solid #2aa52a; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: inherit; }
+.smbtn:hover { background: #33cc33; color: #000; }
 /* 回帖块：抬头一行 + 虚线 + 正文 */
 .floorblk { padding: 10px 2px 4px;}
 .floorblk.head { font-size: 13px; line-height: 34px;}
@@ -162,6 +167,7 @@ table.listtab td .meta { font-size: 12px; font-weight: normal; color: #2aa52a; m
       <div style="font-size:12px;color:#2aa52a;margin-bottom:6px" id="uiPostPickLabel"></div>
       <div class="idgrid" id="postIdGrid"></div>
       <input type="text" id="postUname" maxlength="16">
+      <div class="avarow"><span id="postAvaPreview"></span><label class="smbtn" id="postAvaBtn" for="postAvaFile"></label><button type="button" class="smbtn" id="postAvaClear"></button><input type="file" id="postAvaFile" accept="image/*" style="display:none"></div>
       <div class="btns">
         <button class="btn" id="postCancel"></button>
         <button class="btn primary" id="postOk"></button>
@@ -178,6 +184,7 @@ table.listtab td .meta { font-size: 12px; font-weight: normal; color: #2aa52a; m
 <div class="hint" id="uiPickHint"></div>
 <div class="idgrid" id="idGrid"></div>
 <input type="text" id="unameInput" maxlength="16">
+<div class="avarow"><span id="pickAvaPreview"></span><label class="smbtn" id="pickAvaBtn" for="pickAvaFile"></label><button type="button" class="smbtn" id="pickAvaClear"></button><input type="file" id="pickAvaFile" accept="image/*" style="display:none"></div>
 <div class="btns">
 <button class="btn" id="pickCancel"></button>
 <button class="btn primary" id="pickOk"></button>
@@ -221,6 +228,15 @@ var I18N = {
 "en": { forum:"Why not ask your neighbor?", sub:"* Knock knock, anybody home? *", nav:"Lobby | New today: {today} | Online: {online}", marquee:"Welcome home. How are you feeling today?", back:"<< Back", listHead:" No. Subject", colName:"Subject", mode:"Play mode", replies:"Replies", likes:"Likes", lastUpdate:"Last update", floor:"F", op:"OP", composer:"Post a Reply", commentPh:"Type your message here...", send:" POST ", pickTitle:"Knock knock, anybody home?", pickHint:"NOTE: In each post, an identity can be held by only one person. Once chosen, your username and avatar can't be changed in this post.", takenBy:"Taken", namePh:"Pick a username (can't be changed in this post)", cancel:"Cancel", confirm:"That's the one", asMe:"Identity", locked:"[LOCKED]", contTitle:"[ Comment with this identity and ID? ]", contHint:"Once confirmed, the comment is posted with this identity. Avatar and username can't be changed in this post.", contYes:"Confirm", contNo:"Let me think", needName:"Please pick an identity and enter a username", newPost:"New Post", typePh:"Type", titlePh:"Title", bodyPh:"Body...", demo:"* Please help keep our neighborhood friendly, and mind your language.", empty:"No comments yet. Grab the sofa (first floor)!", deletePost:"Delete this post", deleteConfirm:"Delete this post? The post and all its replies will be removed from the database and cannot be recovered.", loadErr:"Failed to load. Please check your connection and try again.", retry:"Retry", sendFail:"Failed to send. Please try again later.", deleteFail:"Failed to delete. Please try again later."}
 };
 
+var AVA_T = {
+"zh-CN": { pick: "上传头像 (可选)", clear: "清除" },
+"zh-TW": { pick: "上傳頭像 (可選)", clear: "清除" },
+ja: { pick: "アバター画像 (任意)", clear: "クリア" },
+ko: { pick: "아바타 업로드 (선택)", clear: "지우기" },
+en: { pick: "Upload avatar (optional)", clear: "Clear" }
+};
+function avaT() { return AVA_T[S.lang] || AVA_T["zh-CN"]; }
+
 /* ============ 帖子类型（发帖时选择，标题前显示【类型】） ============ */
 var TYPES = [
   { id: "vote", name: { "zh-CN":"投票", "zh-TW":"投票", ja:"投票", ko:"투표", en:"Vote" } },
@@ -231,8 +247,36 @@ function typeById(k) { for (var i = 0; i < TYPES.length; i++) if (TYPES[i].id ==
 function typedTitle(p) { return "【" + typeById(p.type || "talk").name[S.lang] + "】" + p.title; }
 
 /* ============ 示例数据 ============ */
-function avaHtml(ident, sm) {
+function avaHtml(ident, sm, avatar) {
+if (avatar) return '<span class="ava' + (sm ? ' sm' : '') + '" style="border-color:' + ident.color + '"><img src="' + avatar + '" alt=""></span>';
 return '<span class="ava' + (sm ? ' sm' : '') + '" style="border-color:' + ident.color + ';font-size:' + (sm ? '13px' : '19px') + '">' + (ident.emoji || ident.mark) + '</span>';
+}
+function avaOf(p, key) {
+if (!p) return "";
+if (p.avatars && p.avatars[key]) return p.avatars[key];
+var m = S.myClaims[p.id];
+if (m && m.ident === key && m.avatar) return m.avatar;
+return "";
+}
+var pickAvatar = "", postAvatar = "";
+function handleAvaFile(file, cb) {
+if (!file) return;
+var url = URL.createObjectURL(file);
+var img = new Image();
+img.onload = function() {
+var c = document.createElement("canvas"); c.width = 128; c.height = 128;
+var ctx = c.getContext("2d");
+var side = Math.min(img.width, img.height);
+ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
+URL.revokeObjectURL(url);
+cb(c.toDataURL("image/jpeg", 0.82));
+};
+img.onerror = function() { URL.revokeObjectURL(url); };
+img.src = url;
+}
+function renderAvaPreview(id, identKey, avatar) {
+var el = document.getElementById(id);
+if (el) el.innerHTML = identKey ? avaHtml(idByKey(identKey), false, avatar || "") : "";
 }
 function idByKey(k) { for (var i = 0; i < IDENTITIES.length; i++) if (IDENTITIES[i].id === k) return IDENTITIES[i]; return IDENTITIES[0];}
 
@@ -336,9 +380,9 @@ document.getElementById("newPostBar").style.display = "none";
 dv.innerHTML = '<div class="note">' + esc(T().loadErr) + '</div><div style="text-align:center"><button class="btn" onclick="openPost(' + id + ')">' + esc(T().retry) + '</button></div>';
 }
 }
-function floorBlock(identKey, uname, text, time, floorNo, isOp, likeCount, likeKind, likeId) {
+function floorBlock(identKey, uname, text, time, floorNo, isOp, likeCount, likeKind, likeId, avatar) {
 var ident = idByKey(identKey);
-return '<div class="floorblk"><div class="head">' + avaHtml(ident) +
+return '<div class="floorblk"><div class="head">' + avaHtml(ident, false, avatar || "") +
 ' <span class="idlabel">ID:</span> <span class="uname">' + esc(uname) + '</span>' +
 ' <span class="idname">(' + ident.name[S.lang] + (isOp? ' / ' + T().op: '') + ')</span>' +
 '<span class="fmeta">#' + floorNo + T().floor + ' ' + time + '</span></div>' +
@@ -354,13 +398,13 @@ document.getElementById("newPostBar").style.display = "none";
 var p = curPost, cms = commentsOf(p);
 var opKey = opKeyOf(p);
 var opName = (p.op && p.op.uname) || (p.claims || {})[opKey] || "admin";
-var blocks = floorBlock(opKey, opName, p.body, fmtTime(p.created_at) || "12:00", 1, true, p.likes || 0, "post", p.id);
-blocks += cms.map(function(cm, i) { return floorBlock(cm.ident, cm.uname, cm.text, fmtTime(cm.created_at), i + 2, false, cm.likes || 0, "comment", cm.id);}).join("");
+var blocks = floorBlock(opKey, opName, p.body, fmtTime(p.created_at) || "12:00", 1, true, p.likes || 0, "post", p.id, (p.op && p.op.avatar) || avaOf(p, opKey));
+blocks += cms.map(function(cm, i) { return floorBlock(cm.ident, cm.uname, cm.text, fmtTime(cm.created_at), i + 2, false, cm.likes || 0, "comment", cm.id, avaOf(p, cm.ident));}).join("");
 var mine = S.myClaims[p.id];
 var myidHtml = "";
 if (mine) {
 var mi = idByKey(mine.ident);
-myidHtml = '<div class="myid" style="display:block">' + avaHtml(mi, true) + ' ' + T().asMe + ': <span class="uname">' + esc(mine.uname) + '</span> (' + mi.name[S.lang] + ')<span class="lock">' + T().locked + '</span></div>';
+myidHtml = '<div class="myid" style="display:block">' + avaHtml(mi, true, mine.avatar || avaOf(p, mine.ident)) + ' ' + T().asMe + ': <span class="uname">' + esc(mine.uname) + '</span> (' + mi.name[S.lang] + ')<span class="lock">' + T().locked + '</span></div>';
 }
 var delHtml = "";
 if (mine && mine.ident === opKey) {
@@ -414,14 +458,14 @@ var text = box.value.trim();
 if (!text) { box.focus(); return; }
 pendingText = text;
 var mi = idByKey(mine.ident);
-document.getElementById("contBox").innerHTML = avaHtml(mi) + '<div class="nm">' + esc(mine.uname) + '</div><div style="font-size:12px;color:#2aa52a">' + mi.name[S.lang] + '</div>';
+document.getElementById("contBox").innerHTML = avaHtml(mi, false, mine.avatar || "") + '<div class="nm">' + esc(mine.uname) + '</div><div style="font-size:12px;color:#2aa52a">' + mi.name[S.lang] + '</div>';
 document.getElementById("contMask").classList.add("open");
 }
 
 /* ============ 发新帖 ============ */
 var postTypeSel = "talk", postIdentSel = null;
 function openPostForm() {
-  postTypeSel = "talk"; postIdentSel = null;
+  postTypeSel = "talk"; postIdentSel = null; postAvatar = ""; renderAvaPreview("postAvaPreview", null, ""); var pf = document.getElementById("postAvaFile"); if (pf) pf.value = "";
   document.getElementById("typeGrid").innerHTML = TYPES.map(function(tp) {
     return '<div class="typecard' + (tp.id === "talk" ? ' sel' : '') + '" data-t="' + tp.id + '">【' + tp.name[S.lang] + '】</div>';
   }).join("");
@@ -440,6 +484,7 @@ function openPostForm() {
       document.querySelectorAll("#postIdGrid .idcard").forEach(function(x){ x.classList.remove("sel"); });
       el.classList.add("sel"); postIdentSel = el.getAttribute("data-id");
       document.getElementById("postUname").value = idByKey(postIdentSel).presetId;
+      renderAvaPreview("postAvaPreview", postIdentSel, postAvatar);
     });
   });
   document.getElementById("postTitle").value = "";
@@ -455,8 +500,8 @@ document.getElementById("postOk").addEventListener("click", async function() {
   var uname = document.getElementById("postUname").value.trim();
   if (!title || !body || !postIdentSel || !uname) { alert(T().needName); return; }
   try {
-    var res = await apiPost("/api/posts", { type: postTypeSel, title: title, body: body, ident: postIdentSel, uname: uname, token: DEVICE_TOKEN });
-    S.myClaims[res.id] = { ident: postIdentSel, uname: uname };
+    var res = await apiPost("/api/posts", { type: postTypeSel, title: title, body: body, ident: postIdentSel, uname: uname, token: DEVICE_TOKEN, avatar: postAvatar || "" });
+    S.myClaims[res.id] = { ident: postIdentSel, uname: uname, avatar: postAvatar || "" };
     save();
     document.getElementById("postMask").classList.remove("open");
     openPost(res.id);
@@ -467,11 +512,11 @@ document.getElementById("postOk").addEventListener("click", async function() {
 
 /* ============ 身份选择 ============ */
 function openPicker() {
-pickSel = null;
+pickSel = null; pickAvatar = ""; renderAvaPreview("pickAvaPreview", null, ""); var kf = document.getElementById("pickAvaFile"); if (kf) kf.value = "";
 var claims = claimsOf(curPost);
 document.getElementById("idGrid").innerHTML = IDENTITIES.map(function(ident) {
 var taken = claims[ident.id];
-return '<div class="idcard' + (taken? ' taken': '') + '" data-id="' + ident.id + '">' + avaHtml(ident) +
+return '<div class="idcard' + (taken? ' taken': '') + '" data-id="' + ident.id + '">' + avaHtml(ident, false, avaOf(curPost, ident.id)) +
 '<div class="nm">' + ident.name[S.lang] + '</div>' +
 '<div class="st">' + (taken ? T().takenBy + ': ' + esc(taken) : '') + '</div></div>';
 }).join("");
@@ -482,6 +527,7 @@ el.addEventListener("click", function() {
 document.getElementById("idGrid").querySelectorAll(".idcard").forEach(function(x){ x.classList.remove("sel");});
 el.classList.add("sel"); pickSel = el.getAttribute("data-id");
 document.getElementById("unameInput").value = idByKey(pickSel).presetId;
+renderAvaPreview("pickAvaPreview", pickSel, pickAvatar);
 });
 });
 }
@@ -489,7 +535,7 @@ document.getElementById("pickCancel").addEventListener("click", function() { doc
 document.getElementById("pickOk").addEventListener("click", function() {
 var uname = document.getElementById("unameInput").value.trim();
 if (!pickSel || !uname) { alert(T().needName); return; }
-S.myClaims[curPost.id] = { ident: pickSel, uname: uname };
+S.myClaims[curPost.id] = { ident: pickSel, uname: uname, avatar: pickAvatar || "" };
 save();
 document.getElementById("idMask").classList.remove("open");
 renderDetail();
@@ -501,7 +547,7 @@ document.getElementById("contYes").addEventListener("click", async function() {
 var mine = S.myClaims[curPost.id];
 if (!mine) { document.getElementById("contMask").classList.remove("open"); return; }
 try {
-await apiPost("/api/posts/" + curPost.id + "/comments", { ident: mine.ident, uname: mine.uname, text: pendingText, token: DEVICE_TOKEN });
+await apiPost("/api/posts/" + curPost.id + "/comments", { ident: mine.ident, uname: mine.uname, text: pendingText, token: DEVICE_TOKEN, avatar: mine.avatar || "" });
 draftText = "";
 save();
 document.getElementById("contMask").classList.remove("open");
@@ -521,6 +567,20 @@ function updateNav(posts) {
 if (posts) { var now = new Date(); TODAY_POSTS = posts.filter(function(p) { var d = new Date(p.created_at); return !isNaN(d.getTime()) && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate(); }).length; }
 document.getElementById("uiNav").textContent = T().nav.replace("{today}", TODAY_POSTS).replace("{online}", ONLINE_COUNT);
 }
+
+/* ============ 头像上传 ============ */
+document.getElementById("pickAvaFile").addEventListener("change", function() {
+handleAvaFile(this.files && this.files[0], function(d) { pickAvatar = d; renderAvaPreview("pickAvaPreview", pickSel, pickAvatar); });
+});
+document.getElementById("pickAvaClear").addEventListener("click", function() {
+pickAvatar = ""; document.getElementById("pickAvaFile").value = ""; renderAvaPreview("pickAvaPreview", pickSel, "");
+});
+document.getElementById("postAvaFile").addEventListener("change", function() {
+handleAvaFile(this.files && this.files[0], function(d) { postAvatar = d; renderAvaPreview("postAvaPreview", postIdentSel, postAvatar); });
+});
+document.getElementById("postAvaClear").addEventListener("click", function() {
+postAvatar = ""; document.getElementById("postAvaFile").value = ""; renderAvaPreview("postAvaPreview", postIdentSel, "");
+});
 
 /* ============ 语言与静态文案 ============ */
 function applyLang() {
@@ -550,6 +610,11 @@ document.getElementById("postUname").placeholder = t.namePh;
 document.getElementById("postCancel").textContent = t.cancel;
 document.getElementById("postOk").textContent = t.send;
 document.getElementById("langBtn").textContent = LANGNAMES[S.lang];
+var at = avaT();
+document.getElementById("pickAvaBtn").textContent = at.pick;
+document.getElementById("pickAvaClear").textContent = at.clear;
+document.getElementById("postAvaBtn").textContent = at.pick;
+document.getElementById("postAvaClear").textContent = at.clear;
 var bml = document.getElementById("bgmModeLabel"); if (bml) bml.textContent = t.mode + ":";
 document.getElementById("langMenu").querySelectorAll("div").forEach(function(d){ d.classList.toggle("sel", d.getAttribute("data-lang") === S.lang); });
 }
