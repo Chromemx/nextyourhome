@@ -41,6 +41,11 @@ body { font-family: "Courier New", "MS Gothic", "ＭＳ ゴシック", monospace
 .avarow { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; min-height: 34px; }
 .smbtn { background: #000; color: #33cc33; border: 1px solid #2aa52a; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: inherit; }
 .smbtn:hover { background: #33cc33; color: #000; }
+#cropStage { position: relative; width: 100%; max-width: 320px; aspect-ratio: 1; margin: 0 auto 6px; overflow: hidden; border: 1px solid #33cc33; touch-action: none; background: #001500; cursor: grab; }
+#cropImg { position: absolute; left: 0; top: 0; max-width: none; user-select: none; -webkit-user-drag: none; }
+#cropStage .frame { position: absolute; inset: 0; border: 2px dashed rgba(102,255,102,.85); pointer-events: none; }
+#cropZoom { width: 100%; accent-color: #33cc33; margin: 8px 0 12px; }
+.cropHint { font-size: 12px; color: #2aa52a; text-align: center; margin-bottom: 6px; }
 /* 回帖块：抬头一行 + 虚线 + 正文 */
 .floorblk { padding: 10px 2px 4px;}
 .floorblk.head { font-size: 13px; line-height: 34px;}
@@ -208,6 +213,22 @@ table.listtab td .meta { font-size: 12px; font-weight: normal; color: #2aa52a; m
 </div>
 </div>
 
+<!-- 头像裁剪弹窗 -->
+<div class="mask" id="cropMask" style="z-index:40">
+<div class="sheet">
+<div class="bar" id="cropTitle"></div>
+<div class="inner">
+<div id="cropStage"><img id="cropImg" alt=""><div class="frame"></div></div>
+<div class="cropHint" id="cropHint"></div>
+<input type="range" id="cropZoom" step="0.01">
+<div class="btns">
+<button class="btn" id="cropCancel"></button>
+<button class="btn primary" id="cropOk"></button>
+</div>
+</div>
+</div>
+</div>
+
 <script>
 /* ============ 预设身份（6个，名称/头像/颜色都可替换） ============ */
 var IDENTITIES = [
@@ -229,11 +250,11 @@ var I18N = {
 };
 
 var AVA_T = {
-"zh-CN": { pick: "上传头像 (可选)", clear: "清除" },
-"zh-TW": { pick: "上傳頭像 (可選)", clear: "清除" },
-ja: { pick: "アバター画像 (任意)", clear: "クリア" },
-ko: { pick: "아바타 업로드 (선택)", clear: "지우기" },
-en: { pick: "Upload avatar (optional)", clear: "Clear" }
+"zh-CN": { pick: "上传头像 (可选)", clear: "清除", crop: "裁剪头像", hint: "拖动图片调整位置，用滑杆缩放" },
+"zh-TW": { pick: "上傳頭像 (可選)", clear: "清除", crop: "裁剪頭像", hint: "拖動圖片調整位置，用滑桿縮放" },
+ja: { pick: "アバター画像 (任意)", clear: "クリア", crop: "アバターを切り取る", hint: "ドラッグで位置調整、スライダーで拡大縮小" },
+ko: { pick: "아바타 업로드 (선택)", clear: "지우기", crop: "아바타 자르기", hint: "드래그로 위치 조정, 슬라이더로 확대/축소" },
+en: { pick: "Upload avatar (optional)", clear: "Clear", crop: "Crop avatar", hint: "Drag to position, use the slider to zoom" }
 };
 function avaT() { return AVA_T[S.lang] || AVA_T["zh-CN"]; }
 
@@ -259,20 +280,54 @@ if (m && m.ident === key && m.avatar) return m.avatar;
 return "";
 }
 var pickAvatar = "", postAvatar = "";
+var cropCb = null, cropScale = 1, cropMin = 1, cropX = 0, cropY = 0, cropUrl = "";
+function cropStageSize() { var st = document.getElementById("cropStage"); return st ? st.clientWidth : 300; }
+function cropClamp() {
+var st = cropStageSize(), img = document.getElementById("cropImg");
+var w = img.naturalWidth * cropScale, h = img.naturalHeight * cropScale;
+if (cropX > 0) cropX = 0; if (cropY > 0) cropY = 0;
+if (cropX < st - w) cropX = st - w; if (cropY < st - h) cropY = st - h;
+}
+function cropApply() {
+var img = document.getElementById("cropImg");
+img.style.width = (img.naturalWidth * cropScale) + "px";
+img.style.height = (img.naturalHeight * cropScale) + "px";
+img.style.left = cropX + "px"; img.style.top = cropY + "px";
+}
 function handleAvaFile(file, cb) {
 if (!file) return;
-var url = URL.createObjectURL(file);
-var img = new Image();
-img.onload = function() {
-var c = document.createElement("canvas"); c.width = 128; c.height = 128;
-var ctx = c.getContext("2d");
-var side = Math.min(img.width, img.height);
-ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
-URL.revokeObjectURL(url);
-cb(c.toDataURL("image/jpeg", 0.82));
+if (cropUrl) URL.revokeObjectURL(cropUrl);
+cropUrl = URL.createObjectURL(file);
+var probe = new Image();
+probe.onload = function() {
+var img = document.getElementById("cropImg");
+img.src = cropUrl;
+var st = cropStageSize();
+cropMin = Math.max(st / probe.naturalWidth, st / probe.naturalHeight);
+cropScale = cropMin;
+cropX = (st - probe.naturalWidth * cropScale) / 2;
+cropY = (st - probe.naturalHeight * cropScale) / 2;
+var z = document.getElementById("cropZoom");
+z.min = cropMin; z.max = cropMin * 4; z.step = (cropMin * 3) / 100; z.value = cropScale;
+var at = avaT();
+document.getElementById("cropTitle").textContent = at.crop;
+document.getElementById("cropHint").textContent = at.hint;
+document.getElementById("cropCancel").textContent = T().cancel;
+document.getElementById("cropOk").textContent = T().confirm;
+cropCb = cb;
+document.getElementById("cropMask").classList.add("open");
+requestAnimationFrame(function() {
+// stage may have been display:none sized; recompute once visible
+var st2 = cropStageSize();
+cropMin = Math.max(st2 / probe.naturalWidth, st2 / probe.naturalHeight);
+if (cropScale < cropMin) cropScale = cropMin;
+cropClamp(); cropApply();
+var z2 = document.getElementById("cropZoom");
+z2.min = cropMin; z2.max = cropMin * 4; z2.step = (cropMin * 3) / 100; z2.value = cropScale;
+});
 };
-img.onerror = function() { URL.revokeObjectURL(url); };
-img.src = url;
+probe.onerror = function() {};
+probe.src = cropUrl;
 }
 function renderAvaPreview(id, identKey, avatar) {
 var el = document.getElementById(id);
@@ -581,6 +636,40 @@ handleAvaFile(this.files && this.files[0], function(d) { postAvatar = d; renderA
 document.getElementById("postAvaClear").addEventListener("click", function() {
 postAvatar = ""; document.getElementById("postAvaFile").value = ""; renderAvaPreview("postAvaPreview", postIdentSel, "");
 });
+(function() {
+var stage = document.getElementById("cropStage"), drag = null;
+stage.addEventListener("pointerdown", function(e) {
+drag = { x: e.clientX, y: e.clientY, cx: cropX, cy: cropY };
+stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener("pointermove", function(e) {
+if (!drag) return;
+cropX = drag.cx + (e.clientX - drag.x);
+cropY = drag.cy + (e.clientY - drag.y);
+cropClamp(); cropApply();
+});
+stage.addEventListener("pointerup", function() { drag = null; });
+stage.addEventListener("pointercancel", function() { drag = null; });
+document.getElementById("cropZoom").addEventListener("input", function() {
+var st = cropStageSize(), ns = parseFloat(this.value), r = ns / cropScale;
+cropX = st / 2 - (st / 2 - cropX) * r;
+cropY = st / 2 - (st / 2 - cropY) * r;
+cropScale = ns; cropClamp(); cropApply();
+});
+document.getElementById("cropCancel").addEventListener("click", function() {
+document.getElementById("cropMask").classList.remove("open"); cropCb = null;
+});
+document.getElementById("cropOk").addEventListener("click", function() {
+var img = document.getElementById("cropImg"), st = cropStageSize();
+var c = document.createElement("canvas"); c.width = 128; c.height = 128;
+var ctx = c.getContext("2d");
+var sw = st / cropScale;
+ctx.drawImage(img, -cropX / cropScale, -cropY / cropScale, sw, sw, 0, 0, 128, 128);
+var d = c.toDataURL("image/jpeg", 0.82);
+document.getElementById("cropMask").classList.remove("open");
+if (cropCb) { var cb = cropCb; cropCb = null; cb(d); }
+});
+})();
 
 /* ============ 语言与静态文案 ============ */
 function applyLang() {
