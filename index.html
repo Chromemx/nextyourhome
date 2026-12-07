@@ -256,7 +256,6 @@ table.listtab td .meta { font-size: 12px; font-weight: normal; color: #2aa52a; m
 <div id="annDate"></div>
 <label class="annchk"><input type="checkbox" id="annMute"><span id="annMuteLabel"></span></label>
 <div class="btns">
-<button class="btn" id="annTr"></button>
 <button class="btn primary" id="annClose"></button>
 </div>
 </div>
@@ -271,7 +270,6 @@ table.listtab td .meta { font-size: 12px; font-weight: normal; color: #2aa52a; m
 <div id="guideBody"></div>
 <div id="guideDate"></div>
 <div class="btns">
-<button class="btn" id="guideTr"></button>
 <button class="btn primary" id="guideOk"></button>
 </div>
 </div>
@@ -462,29 +460,23 @@ var rows = posts.map(function(p, idx) {
 var n = (typeof p.reply_count === "number") ? p.reply_count : commentsOf(p).length;
 return '<tr class="post-row" data-post="' + p.id + '"><td class="num">' + (idx + 1) + '</td>' +
 '<td><div class="t">' + esc(typedTitle(p)) + '</div>' +
-'<div class="meta">' + T().replies + ': ' + n + ' | ' + T().likes + ': ' + p.likes + ' | ' + T().lastUpdate + ': ' + updatedOf(p) + ' | <span class="trlink" data-idx="' + idx + '" style="text-decoration:underline;cursor:pointer">' + T().tr + '</span></div></td></tr>';
+'<div class="meta">' + T().replies + ': ' + n + ' | ' + T().likes + ': ' + p.likes + ' | ' + T().lastUpdate + ': ' + updatedOf(p) + '</div></td></tr>';
 }).join("");
 lv.innerHTML = posts.length ? '<table class="listtab">' + rows + '</table>' : '<div class="note">' + T().empty + '</div>';
 lv.querySelectorAll(".post-row").forEach(function(el) {
 el.addEventListener("click", function() { openPost(parseInt(el.getAttribute("data-post"), 10)); });
 });
-lv.querySelectorAll(".trlink").forEach(function(el) {
-el.addEventListener("click", function(e) {
-e.stopPropagation();
-var p = posts[parseInt(el.getAttribute("data-idx"), 10)];
-var row = el.closest(".post-row"), tEl = row.querySelector(".t");
-var prefix = "【" + typeById(p.type || "talk").name[S.lang] + "】";
-if (el.getAttribute("data-mode") === "tr") { tEl.textContent = prefix + p.title; el.setAttribute("data-mode", "orig"); el.textContent = T().tr; return; }
-el.textContent = "...";
-translateText(p.title).then(function(v) {
-tEl.textContent = prefix + v;
-el.setAttribute("data-mode", "tr"); el.textContent = T().trOrig;
-}).catch(function() { el.textContent = T().tr; alert(T().trFail); });
-});
-});
+
 } catch (e) {
 lv.innerHTML = '<div class="note">' + esc(T().loadErr) + '</div><div style="text-align:center"><button class="btn" onclick="renderList()">' + esc(T().retry) + '</button></div>';
 }
+try {
+lv.querySelectorAll(".post-row").forEach(function(row, idx) {
+var p = posts[idx]; if (!p) return;
+var tEl = row.querySelector(".t");
+autoTr(tEl, p.title, "【" + typeById(p.type || "talk").name[S.lang] + "】");
+});
+} catch (e) {}
 }
 
 /* ============ 渲染：详情（抬头一行 + 虚线 + 正文） ============ */
@@ -511,7 +503,7 @@ return '<div class="floorblk"><div class="head">' + avaHtml(ident, false, avatar
 ' <span class="idname">' + (isOp ? '(' + T().op + ')' : '') + '</span>' +
 '<span class="fmeta">#' + floorNo + T().floor + ' ' + time + '</span></div>' +
 '<hr class="rule-d"><div class="txt">' + esc(text) + '</div><hr class="rule-d">' +
-'<div style="text-align:right"><button class="likebtn trbtn">' + T().tr + '</button> <button class="likebtn" data-kind="' + likeKind + '" data-lid="' + likeId + '">' + T().likes + ': <span class="lcount">' + (likeCount || 0) + '</span></button></div></div>';
+'<div style="text-align:right"><button class="likebtn" data-kind="' + likeKind + '" data-lid="' + likeId + '">' + T().likes + ': <span class="lcount">' + (likeCount || 0) + '</span></button></div></div>';
 }
 function renderDetail() {
 if (!curPost) return;
@@ -535,7 +527,7 @@ if (mine && mine.ident === opKey) {
 delHtml = '<div style="text-align:right;margin:6px 0"><button class="btn" id="delPostBtn">' + esc(T().deletePost) + '</button></div>';
 }
 dv.innerHTML =
-'<div class="detail-title">' + esc(typedTitle(p)) + '</div><div style="text-align:right"><button class="likebtn" id="titleTrBtn">' + T().tr + '</button></div>' + delHtml + '<hr class="rule">' +
+'<div class="detail-title">' + esc(typedTitle(p)) + '</div>' + delHtml + '<hr class="rule">' +
 blocks +
 (cms.length? '': '<div class="note">' + T().empty + '</div>') +
 '<fieldset><legend>' + T().composer + '</legend>' + myidHtml +
@@ -557,7 +549,7 @@ var cboxEl = document.getElementById("cbox");
 cboxEl.addEventListener("click", function() {
 if (!S.myClaims[curPost.id]) { draftText = cboxEl.value; openPicker(); }
 });
-wireFloors();
+autoTranslateDetail();
 }
 /* ============ 机器翻译 ============ */
 var TRC = {};
@@ -584,34 +576,32 @@ var joined = out.join("");
 TRC[key] = joined;
 return joined;
 }
-function wireTranslate(btn, getEl, getOrig, setText) {
-if (!btn) return;
-var state = { mode: "orig", cache: null };
-btn.addEventListener("click", async function() {
-var el = getEl();
-if (state.mode === "tr") { setText(el, getOrig()); state.mode = "orig"; btn.textContent = T().tr; return; }
-btn.textContent = "...";
-try {
-if (!state.cache) state.cache = await translateText(getOrig());
-setText(el, state.cache);
-state.mode = "tr"; btn.textContent = T().trOrig;
-} catch (e) { btn.textContent = T().tr; alert(T().trFail); }
-});
+function detectGroup(text) {
+if (/[\u3040-\u30ff]/.test(text)) return "ja";
+if (/[\uac00-\ud7af]/.test(text)) return "ko";
+if (/[\u4e00-\u9fff]/.test(text)) return "zh";
+return "en";
 }
-function wireFloors() {
+function uiGroup() { return S.lang === "zh-CN" || S.lang === "zh-TW" ? "zh" : S.lang; }
+function autoTr(el, origText, prefix) {
+if (!el || !origText || !origText.trim()) return;
+if (detectGroup(origText) === uiGroup()) return;
+var langAtCall = S.lang;
+translateText(origText).then(function(v) {
+if (S.lang !== langAtCall) return;
+if (!document.contains(el)) return;
+el.textContent = (prefix || "") + v;
+}).catch(function() {});
+}
+function autoTranslateDetail() {
+if (!curPost) return;
+var titleEl = document.querySelector("#detailView .detail-title");
+var prefix = "【" + typeById(curPost.type || "talk").name[S.lang] + "】";
+autoTr(titleEl, curPost.title, prefix);
 document.querySelectorAll("#detailView .floorblk").forEach(function(blk) {
 var txt = blk.querySelector(".txt");
-var btn = blk.querySelector(".trbtn");
-if (!txt || !btn) return;
-var orig = txt.textContent;
-wireTranslate(btn, function() { return txt; }, function() { return orig; }, function(el, v) { el.textContent = v; });
+if (txt) autoTr(txt, txt.textContent, "");
 });
-var tBtn = document.getElementById("titleTrBtn");
-if (tBtn && curPost) {
-var titleEl = document.querySelector("#detailView .detail-title");
-var rawTitle = curPost.title, prefix = "【" + typeById(curPost.type || "talk").name[S.lang] + "】";
-wireTranslate(tBtn, function() { return titleEl; }, function() { return rawTitle; }, function(el, v) { el.textContent = prefix + v; });
-}
 }
 async function onDeletePost() {
 if (!curPost) return;
@@ -805,39 +795,28 @@ function annIsRead() { return ANN && String(ANN.version) === annStore("linjia-an
 function renderAnnBar() {
 if (!ANN) { document.getElementById("annBar").style.display = "none"; return; }
 document.getElementById("annBar").style.display = "block";
-document.getElementById("annTitle").textContent = "【" + T().ann + "】" + ANN.title;
+var annTitleEl = document.getElementById("annTitle");
+annTitleEl.textContent = "【" + T().ann + "】" + ANN.title;
+autoTr(annTitleEl, ANN.title, "【" + T().ann + "】");
 document.getElementById("annHorn").classList.toggle("blink", !annIsRead());
 }
 function openAnn(markRead) {
 if (!ANN) return;
-document.getElementById("annBarTitle").textContent = "【" + T().ann + "】" + ANN.title;
-document.getElementById("annBody").textContent = ANN.body;
+var abt = document.getElementById("annBarTitle");
+abt.textContent = "【" + T().ann + "】" + ANN.title;
+autoTr(abt, ANN.title, "【" + T().ann + "】");
+var abb = document.getElementById("annBody");
+abb.textContent = ANN.body;
+autoTr(abb, ANN.body, "");
 var d = new Date(ANN.updated_at);
 document.getElementById("annDate").textContent = isNaN(d.getTime()) ? "" : fmtDT(d);
 document.getElementById("annMuteLabel").textContent = T().annMute;
 document.getElementById("annClose").textContent = T().annOk;
-var atb = document.getElementById("annTr"); atb.textContent = T().tr; annTrState.mode = "orig"; annTrState.title = null; annTrState.body = null;
 document.getElementById("annMute").checked = false;
 document.getElementById("annMask").classList.add("open");
 if (markRead) { annStore("linjia-ann-seen", String(ANN.version)); renderAnnBar(); }
 }
 document.getElementById("annBar").addEventListener("click", function() { openAnn(true); });
-var annTrState = { mode: "orig", title: null, body: null };
-document.getElementById("annTr").addEventListener("click", async function() {
-var btn = this;
-if (annTrState.mode === "tr") {
-document.getElementById("annBarTitle").textContent = "【" + T().ann + "】" + ANN.title;
-document.getElementById("annBody").textContent = ANN.body;
-annTrState.mode = "orig"; btn.textContent = T().tr; return;
-}
-btn.textContent = "...";
-try {
-if (!annTrState.title) { annTrState.title = await translateText(ANN.title); annTrState.body = await translateText(ANN.body); }
-document.getElementById("annBarTitle").textContent = "【" + T().ann + "】" + annTrState.title;
-document.getElementById("annBody").textContent = annTrState.body;
-annTrState.mode = "tr"; btn.textContent = T().trOrig;
-} catch (e) { btn.textContent = T().tr; alert(T().trFail); }
-});
 document.getElementById("annClose").addEventListener("click", function() {
 if (document.getElementById("annMute").checked) annStore("linjia-ann-mute", annToday());
 annStore("linjia-ann-seen", String(ANN.version));
@@ -859,7 +838,9 @@ function guideIsRead() { return GUIDE && String(GUIDE.version) === annStore("lin
 function renderGuideBar() {
 if (!GUIDE) { document.getElementById("guideBar").style.display = "none"; return; }
 document.getElementById("guideBar").style.display = "block";
-document.getElementById("guideTitle").textContent = "【" + T().guide + "】" + GUIDE.title;
+var guideTitleEl = document.getElementById("guideTitle");
+guideTitleEl.textContent = "【" + T().guide + "】" + GUIDE.title;
+autoTr(guideTitleEl, GUIDE.title, "【" + T().guide + "】");
 document.getElementById("guideHorn").classList.toggle("blink", !guideIsRead());
 }
 function guideCheckScroll() {
@@ -869,15 +850,18 @@ if (b.scrollHeight - b.scrollTop - b.clientHeight < 24) ok.disabled = false;
 }
 function openGuide() {
 if (!GUIDE) return;
-document.getElementById("guideBarTitle").textContent = "【" + T().guide + "】" + GUIDE.title;
+var gbt = document.getElementById("guideBarTitle");
+gbt.textContent = "【" + T().guide + "】" + GUIDE.title;
+autoTr(gbt, GUIDE.title, "【" + T().guide + "】");
 var body = document.getElementById("guideBody");
 body.textContent = GUIDE.body;
+autoTr(body, GUIDE.body, "");
+setTimeout(guideCheckScroll, 900);
 body.scrollTop = 0;
 var d = new Date(GUIDE.updated_at);
 document.getElementById("guideDate").textContent = isNaN(d.getTime()) ? "" : fmtDT(d);
 var ok = document.getElementById("guideOk");
 ok.textContent = T().guideOk;
-var gtb = document.getElementById("guideTr"); gtb.textContent = T().tr; guideTrState.mode = "orig"; guideTrState.title = null; guideTrState.body = null;
 ok.disabled = true;
 document.getElementById("guideMask").classList.add("open");
 requestAnimationFrame(guideCheckScroll);
@@ -885,24 +869,6 @@ setTimeout(guideCheckScroll, 250);
 }
 document.getElementById("guideBody").addEventListener("scroll", guideCheckScroll);
 document.getElementById("guideBar").addEventListener("click", function() { openGuide(); });
-var guideTrState = { mode: "orig", title: null, body: null };
-document.getElementById("guideTr").addEventListener("click", async function() {
-var btn = this;
-if (guideTrState.mode === "tr") {
-document.getElementById("guideBarTitle").textContent = "【" + T().guide + "】" + GUIDE.title;
-document.getElementById("guideBody").textContent = GUIDE.body;
-guideTrState.mode = "orig"; btn.textContent = T().tr; return;
-}
-btn.textContent = "...";
-try {
-if (!guideTrState.title) { guideTrState.title = await translateText(GUIDE.title); guideTrState.body = await translateText(GUIDE.body); }
-document.getElementById("guideBarTitle").textContent = "【" + T().guide + "】" + guideTrState.title;
-var gb = document.getElementById("guideBody");
-gb.textContent = guideTrState.body;
-guideTrState.mode = "tr"; btn.textContent = T().trOrig;
-guideCheckScroll();
-} catch (e) { btn.textContent = T().tr; alert(T().trFail); }
-});
 document.getElementById("guideOk").addEventListener("click", function() {
 annStore("linjia-guide-seen", String(GUIDE.version));
 document.getElementById("guideMask").classList.remove("open");
