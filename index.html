@@ -438,6 +438,7 @@ if (window.hatchWidget && window.hatchWidget.getState) { S = window.hatchWidget.
 else { try { S = JSON.parse(localStorage.getItem("linjia-bbs") || "null") || { lang: "zh-CN", myClaims: {} }; } catch (e) { S = { lang: "zh-CN", myClaims: {} }; } }
 function save() { if (window.hatchWidget && window.hatchWidget.setState) { window.hatchWidget.setState(S); } else { try { localStorage.setItem("linjia-bbs", JSON.stringify(S)); } catch (e) {} } }
 var curPost = null, pickSel = null, pendingText = "", draftText = "";
+var IS_ADMIN = false;
 
 function T() { return I18N[S.lang] || I18N["zh-CN"];}
 function commentsOf(p) { return p.comments || []; }
@@ -535,7 +536,7 @@ var mi = idByKey(mine.ident);
 myidHtml = '<div class="myid" style="display:block">' + avaHtml(mi, true, mine.avatar || avaOf(p, mine.ident)) + ' ' + T().asMe + ': <span class="uname">' + esc(mine.uname) + '</span> (' + mi.name[S.lang] + ')<span class="lock">' + T().locked + '</span></div>';
 }
 var delHtml = "";
-if (mine && mine.ident === opKey) {
+if ((mine && mine.ident === opKey) || IS_ADMIN) {
 delHtml = '<div style="text-align:right;margin:6px 0"><button class="btn" id="delPostBtn">' + esc(T().deletePost) + '</button></div>';
 }
 dv.innerHTML =
@@ -972,6 +973,7 @@ try { localStorage.setItem("linjia-admin", k); } catch (e) {}
 var okAdmin = false;
 try { var m = await apiGet("/api/mode"); okAdmin = !!m.admin; } catch (e) {}
 if (okAdmin) {
+IS_ADMIN = true;
 document.getElementById("lockView").style.display = "none";
 refreshAdminLink();
 startApp();
@@ -999,7 +1001,7 @@ if (k && k.trim()) { try { localStorage.setItem("linjia-admin", k.trim()); } cat
 refreshAdminLink();
 (async function startGate() {
 var locked = false;
-try { var m = await apiGet("/api/mode"); locked = !!m.private && !m.admin; } catch (e) {}
+try { var m = await apiGet("/api/mode"); IS_ADMIN = !!m.admin; locked = !!m.private && !m.admin; } catch (e) {}
 if (locked) showLock(); else startApp();
 })();
 </script>
