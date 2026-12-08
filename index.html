@@ -576,6 +576,7 @@ blocks +
 '<div style="text-align:right;margin-top:6px"><button class="btn primary" id="sendBtn">' + T().send + '</button></div></fieldset>';
 document.getElementById("sendBtn").addEventListener("click", onSend);
 dv.querySelectorAll(".likebtn").forEach(function(btn) {
+if (!btn.getAttribute("data-kind")) return;
 btn.addEventListener("click", async function() {
 var kind = btn.getAttribute("data-kind"), lid = btn.getAttribute("data-lid");
 try {
