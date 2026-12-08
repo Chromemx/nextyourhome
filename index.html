@@ -237,6 +237,17 @@ table.listtab td .meta { font-size: 12px; font-weight: normal; color: #2aa52a; m
 </div>
 </div>
 </div>
+<div class="mask" id="cfMask" style="z-index:95">
+<div class="sheet">
+<div class="inner">
+<div id="cfText" style="white-space:pre-wrap"></div>
+<div class="btns">
+<button class="btn" id="cfNo"></button>
+<button class="btn primary" id="cfYes"></button>
+</div>
+</div>
+</div>
+</div>
 
 <!-- 头像裁剪弹窗 -->
 <div class="mask" id="cropMask" style="z-index:40">
@@ -603,7 +614,7 @@ var cb = document.getElementById("cbox"); if (cb) cb.focus();
 });
 document.querySelectorAll("#detailView .cdelbtn").forEach(function(btn) {
 btn.addEventListener("click", async function() {
-if (!confirm(T().delCommentConfirm)) return;
+if (!(await askConfirm(T().delCommentConfirm))) return;
 try {
 await apiPost("/api/comments/" + btn.getAttribute("data-cid") + "/delete", { token: DEVICE_TOKEN });
 openPost(curPost.id);
@@ -664,9 +675,25 @@ var txt = blk.querySelector(".txt");
 if (txt) autoTr(txt, txt.textContent, "");
 });
 }
+var cfResolve = null;
+function askConfirm(text) {
+return new Promise(function(res) {
+cfResolve = res;
+document.getElementById("cfText").textContent = text;
+document.getElementById("cfYes").textContent = T().contYes;
+document.getElementById("cfNo").textContent = T().cancel;
+document.getElementById("cfMask").style.display = "flex";
+});
+}
+function cfDone(v) {
+document.getElementById("cfMask").style.display = "none";
+if (cfResolve) { var r = cfResolve; cfResolve = null; r(v); }
+}
+document.getElementById("cfYes").addEventListener("click", function() { cfDone(true); });
+document.getElementById("cfNo").addEventListener("click", function() { cfDone(false); });
 async function onDeletePost() {
 if (!curPost) return;
-if (!confirm(T().deleteConfirm)) return;
+if (!(await askConfirm(T().deleteConfirm))) return;
 try {
 await apiPost("/api/posts/" + curPost.id + "/delete", { token: DEVICE_TOKEN });
 delete S.myClaims[curPost.id]; save();
