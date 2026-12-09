@@ -830,18 +830,26 @@ renderAvaPreview("pickAvaPreview", pickSel, pickAvatar);
 });
 }
 document.getElementById("pickCancel").addEventListener("click", function() { document.getElementById("idMask").classList.remove("open");});
-document.getElementById("pickOk").addEventListener("click", function() {
+document.getElementById("pickOk").addEventListener("click", async function() {
 var uname = document.getElementById("unameInput").value.trim() || (pickSel ? idByKey(pickSel).presetId : "");
 if (!pickSel || !uname) { alert(T().needName); return; }
-S.myClaims[curPost.id] = { ident: pickSel, uname: uname, avatar: pickAvatar || "" };
-recordIdent(curPost.id, pickSel, uname, pickAvatar || "");
+var pid = curPost.id;
+var prevOwn = !!((S.myIdents[pid] && S.myIdents[pid][pickSel]) || (S.myClaims[pid] && S.myClaims[pid].ident === pickSel));
+S.myClaims[pid] = { ident: pickSel, uname: uname, avatar: pickAvatar || "" };
+recordIdent(pid, pickSel, uname, pickAvatar || "");
 save();
 document.getElementById("unameInput").disabled = false;
 document.getElementById("idMask").classList.remove("open");
+if (prevOwn) {
+try {
+await apiPost("/api/posts/" + pid + "/avatar", { ident: pickSel, token: DEVICE_TOKEN, avatar: pickAvatar || "" });
+await openPost(pid);
+} catch (e) { renderDetail(); }
+} else {
 renderDetail();
+}
 var box = document.getElementById("cbox");
-box.value = draftText;
-box.focus();
+if (box) { box.value = draftText; box.focus(); }
 });
 document.getElementById("contYes").addEventListener("click", async function() {
 var mine = S.myClaims[curPost.id];
@@ -1070,8 +1078,12 @@ function startApp() {
 renderList();
 loadGuide();
 loadAnn();
-apiPost("/api/visit", {}).then(function(d) { if (d && typeof d.online === "number") { ONLINE_COUNT = d.online; updateNav(null); } }).catch(function() {});
+apiPost("/api/visit", { token: DEVICE_TOKEN }).then(function(d) { if (d && typeof d.online === "number") { ONLINE_COUNT = d.online; updateNav(null); } }).catch(function() {});
 apiGet("/api/stats").then(function(d) { if (d && typeof d.online === "number" && d.online > ONLINE_COUNT) { ONLINE_COUNT = d.online; updateNav(null); } }).catch(function() {});
+setInterval(function() {
+if (document.hidden) return;
+apiPost("/api/heartbeat", { token: DEVICE_TOKEN }).then(function(d) { if (d && typeof d.online === "number") { ONLINE_COUNT = d.online; updateNav(null); } }).catch(function() {});
+}, 30000);
 }
 var pinBuf = "";
 function pinRender() {
