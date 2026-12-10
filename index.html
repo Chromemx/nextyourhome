@@ -522,14 +522,19 @@ var name = (tp === "all") ? T().filterAll : typeById(tp).name[S.lang];
 return '<span class="fchip' + (typeFilter === tp ? ' cur' : '') + '" data-ftype="' + tp + '">' + esc(name) + '</span>';
 }).join(" ");
 }
-async function renderList() {
+async function renderList(useCache) {
 document.getElementById("detailView").style.display = "none";
 var lv = document.getElementById("listView"); lv.style.display = "block";
 document.getElementById("backBtn").style.display = "none";
 document.getElementById("newPostBar").style.display = "block";
 try {
+var posts;
+if (useCache && lastPosts) { posts = lastPosts; }
+else {
 var data = await apiGet("/api/posts");
-var posts = data.posts || [];
+posts = data.posts || [];
+lastPosts = posts;
+}
 updateNav(posts);
 document.getElementById("filterBar").style.display = "block";
 renderFilterChips();
@@ -561,6 +566,7 @@ autoTr(tEl, p.title, "【" + typeById(p.type || "talk").name[S.lang] + "】");
 var curPostId = null;
 var detailPage = 1;
 var typeFilter = "all";
+var lastPosts = null;
 var PAGE_FLOORS = 20;
 async function openPost(id, page) {
 replyTarget = null;
@@ -1123,7 +1129,7 @@ if (curPost && document.getElementById("detailView").style.display !== "none") r
 });
 document.addEventListener("click", function() { document.getElementById("langMenu").classList.remove("open"); });
 document.getElementById("backBtn").addEventListener("click", function() { curPost = null; applyLang(); renderList();});
-document.getElementById("filterChips").addEventListener("click", function(e) { var el = e.target.closest(".fchip"); if (!el) return; typeFilter = el.getAttribute("data-ftype"); renderList(); });
+document.getElementById("filterChips").addEventListener("click", function(e) { var el = e.target.closest(".fchip"); if (!el) return; typeFilter = el.getAttribute("data-ftype"); renderList(true); });
 
 applyLang();
 function startApp() {
