@@ -614,6 +614,7 @@ var detailPage = 1;
 var typeFilter = "all";
 var lastPosts = null;
 var lastNightPosts = null;
+var pollSelState = {};
 var PAGE_FLOORS = 20;
 async function openPost(id, page) {
 replyTarget = null;
@@ -705,7 +706,8 @@ if (p.poll) {
     if (myOpts.length) {
       return '<div class="pollopt"><span class="mark">' + (isMine ? "✓" : "") + '</span>' + esc(o.text) + '</div>';
     }
-    return '<div class="pollopt pickable" data-oid="' + o.id + '"><span class="mark">' + (poll.kind === "multi" ? "□" : "○") + '</span>' + esc(o.text) + '</div>';
+    var saved = (pollSelState[p.id] || {})[o.id];
+    return '<div class="pollopt pickable' + (saved ? ' sel' : '') + '" data-oid="' + o.id + '"><span class="mark">' + (saved ? (poll.kind === "multi" ? "■" : "●") : (poll.kind === "multi" ? "□" : "○")) + '</span>' + esc(o.text) + '</div>';
   }).join("");
   var voteBtnHtml = (!poll.closed && !myOpts.length) ? '<div style="text-align:right;margin-top:6px"><button class="btn primary" id="pollVoteBtn">' + T().pollVoteBtn + '</button></div>' : '';
   var votedLine = (!poll.closed && myOpts.length) ? '<div class="pollstatus">' + T().pollVotedTag + ": " + poll.options.filter(function(o) { return myOpts.indexOf(o.id) >= 0; }).map(function(o) { return esc(o.text); }).join(", ") + '</div>' : '';
@@ -732,9 +734,12 @@ pollHtml + blocks + pagerHtml +
 document.getElementById("sendBtn").addEventListener("click", onSend);
 if (p.poll && !p.poll.closed) {
   var pollSel = {};
+  var savedState = pollSelState[p.id] || {};
+  Object.keys(savedState).forEach(function(k) { pollSel[k] = true; });
   dv.querySelectorAll(".pollopt.pickable").forEach(function(el) {
     el.addEventListener("click", function() {
       var oid = el.getAttribute("data-oid");
+      pollSelState[p.id] = pollSel;
       if (p.poll.kind === "single") {
         pollSel = {};
         dv.querySelectorAll(".pollopt.pickable").forEach(function(x) { x.classList.remove("sel"); x.querySelector(".mark").textContent = "○"; });
