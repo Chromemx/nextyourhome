@@ -675,7 +675,18 @@ if (startF === 1) blocks += floorBlock(opKey, opName, p.body, fmtTime(p.created_
 for (var fi = Math.max(startF, 2); fi <= endF; fi++) {
 var cm = cms[fi - 2];
 var canDel = IS_ADMIN || (S.myClaims[p.id] && S.myClaims[p.id].ident === cm.ident);
-var refHtml = cm.reply_floor ? '<div style="font-size:12px;color:#2ea62e;margin:2px 0">↳ ' + T().replyRef + ' #' + cm.reply_floor + ' ' + esc(cm.reply_uname || '') + '</div>' : '';
+var refHtml = "";
+if (cm.reply_floor) {
+refHtml = '<div style="font-size:12px;color:#2ea62e;margin:2px 0">↳ ' + T().replyRef + ' #' + cm.reply_floor + ' ' + esc(cm.reply_uname || '') + '</div>';
+var qText = null;
+if (cm.reply_floor === 1) qText = p.body;
+else if (cm.reply_to) { for (var qi = 0; qi < cms.length; qi++) if (cms[qi].id === cm.reply_to) { qText = cms[qi].text; break; } }
+if (qText) {
+var q = String(qText).replace(/\s+/g, " ").trim();
+if (q.length > 80) q = q.slice(0, 80) + "…";
+refHtml += '<div class="quote" style="font-size:13px;color:#2ea62e;border-left:2px solid #1f7a1f;padding:2px 0 2px 8px;margin:2px 0 4px 2px">' + esc(q) + '</div>';
+}
+}
 blocks += floorBlock(cm.ident, cm.uname, cm.text, fmtTime(cm.created_at), fi, false, cm.likes || 0, "comment", cm.id, avaOf(p, cm.ident), canDel ? cm.id : 0, refHtml, cm.id, cm.uname);
 }
 var pagerHtml = "";
@@ -858,6 +869,7 @@ autoTr(titleEl, curPost.title, prefix);
 document.querySelectorAll("#detailView .floorblk").forEach(function(blk) {
 var txt = blk.querySelector(".txt");
 if (txt) autoTr(txt, txt.textContent, "");
+blk.querySelectorAll(".quote").forEach(function(q) { autoTr(q, q.textContent, ""); });
 });
 }
 var cfResolve = null;
